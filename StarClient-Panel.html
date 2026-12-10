@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star Client Panel</title>
+<style>
+  :root { --accent:#8B5CF6; --accent2:#22D3EE; --bg:#0b0d14; --panel:#141824; --card:#1b2030; --text:#eef0f6; --dim:#8a90a2; --muted:#5b6172; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Segoe UI',system-ui,sans-serif; background:radial-gradient(1200px 600px at 50% -200px, #1a1340, #0b0d14); color:var(--text); min-height:100vh; }
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:14px; padding:14px 22px; background:rgba(11,13,20,.82); backdrop-filter:blur(8px); border-bottom:1px solid #ffffff14; flex-wrap:wrap; }
+  .logo { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; background:linear-gradient(135deg,var(--accent),var(--accent2)); font-weight:800; }
+  h1 { font-size:20px; margin:0; letter-spacing:.3px; }
+  .conn { margin-left:auto; display:flex; align-items:center; gap:9px; font-size:13px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#f04747; transition:background .2s, box-shadow .2s; }
+  .dot.ok { background:#34d399; box-shadow:0 0 8px #34d39988; }
+  .conn input { width:160px; background:#232838; color:var(--text); border:1px solid #ffffff20; border-radius:7px; padding:5px 9px; font-size:12px; }
+  .conn button { background:#ffffff14; color:var(--text); border:1px solid #ffffff20; border-radius:7px; padding:5px 11px; font-size:12px; cursor:pointer; }
+  .count { font-size:13px; color:var(--dim); display:flex; align-items:center; gap:7px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; padding:14px 22px 0; }
+  .tab { padding:7px 14px; border-radius:9px; background:#ffffff12; color:var(--dim); cursor:pointer; font-size:13px; border:1px solid transparent; user-select:none; }
+  .tab.active { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+  main { padding:16px 22px 40px; display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; align-items:start; }
+  .mod { background:var(--panel); border:1px solid #ffffff12; border-radius:12px; overflow:hidden; transition:border-color .15s; }
+  .mod.on { border-color:color-mix(in srgb,var(--accent) 55%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent) inset; }
+  .mhead { display:flex; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; }
+  .mhead .nm { font-weight:600; }
+  .mhead .ds { font-size:12px; color:var(--muted); margin-top:2px; }
+  .mhead .txt { flex:1; min-width:0; }
+  .sw { width:42px; height:22px; border-radius:11px; background:#3a3f4d; position:relative; flex:none; cursor:pointer; transition:background .2s; }
+  .sw.on { background:linear-gradient(135deg,var(--accent),var(--accent2)); }
+  .sw i { position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left .2s; }
+  .sw.on i { left:23px; }
+  .caret { color:var(--muted); font-size:12px; width:14px; text-align:center; }
+  .settings { display:none; padding:4px 16px 14px; border-top:1px solid #ffffff10; }
+  .settings.open { display:block; }
+  .set { padding:10px 0; border-bottom:1px solid #ffffff08; }
+  .set:last-child { border-bottom:none; }
+  .set .top { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .set .sn { font-size:13px; }
+  .set .sd { font-size:11px; color:var(--muted); margin-top:2px; }
+  .set .val { font-size:12px; color:var(--accent2); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; margin-top:9px; accent-color:var(--accent); }
+  select { background:#232838; color:var(--text); border:1px solid #ffffff20; border-radius:7px; padding:5px 8px; font-size:12px; }
+  input[type=color] { width:34px; height:22px; border:none; background:none; padding:0; cursor:pointer; }
+  .kb { font-size:12px; color:var(--dim); background:#ffffff14; border-radius:6px; padding:3px 9px; }
+  .offline { grid-column:1/-1; text-align:center; color:var(--muted); padding:60px 20px; }
+  .offline b { color:var(--text); display:block; font-size:16px; margin-bottom:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">★</div>
+  <h1>Star Client</h1>
+  <div class="conn">
+    <span class="count" id="count"></span>
+    <input id="addr" placeholder="127.0.0.1:7865">
+    <button id="connBtn">Verbinden</button>
+    <span class="dot" id="dot"></span>
+  </div>
+</header>
+<div class="tabs" id="tabs"></div>
+<main id="main"></main>
+<script>
+let state = null, activeTab = 0, busy = false, openMods = new Set(), connected = false;
+let base = localStorage.getItem('sc_base') || (location.protocol.startsWith('http') ? location.origin : 'http://127.0.0.1:7865');
+document.getElementById('addr').value = base.replace(/^https?:\/\//, '');
+
+function setBase() {
+  let v = document.getElementById('addr').value.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+  if (!v) return;
+  base = 'http://' + v;
+  localStorage.setItem('sc_base', base);
+  load();
+}
+document.getElementById('connBtn').onclick = setBase;
+document.getElementById('addr').addEventListener('keydown', e => { if (e.key === 'Enter') setBase(); });
+
+async function load() {
+  if (busy) return;
+  try {
+    const r = await fetch(base + '/api/state', { cache:'no-store' });
+    state = await r.json();
+    connected = true;
+    document.getElementById('dot').className = 'dot ok';
+    document.documentElement.style.setProperty('--accent', state.accent);
+    document.documentElement.style.setProperty('--accent2', state.accent2);
+    document.getElementById('count').textContent = state.enabledCount + '/' + state.totalCount + ' aktiv';
+    render();
+  } catch (e) {
+    connected = false;
+    document.getElementById('dot').className = 'dot';
+    document.getElementById('count').textContent = '';
+    renderOffline();
+  }
+}
+async function post(url, body) {
+  if (!connected) return;
+  busy = true;
+  try { await fetch(base + url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); }
+  catch (e) {} finally { busy = false; }
+  load();
+}
+function renderOffline() {
+  document.getElementById('tabs').innerHTML = '';
+  document.getElementById('main').innerHTML =
+    '<div class="offline"><b>Nicht verbunden</b>Starte Minecraft, öffne das Menü (Rechte Shift) → Client → <b style="display:inline">Web Panel</b> auf AN.<br>Oben rechts kannst du Adresse und Port einstellen.</div>';
+}
+function render() {
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = '';
+  state.categories.forEach((c, i) => {
+    const t = document.createElement('div');
+    t.className = 'tab' + (i === activeTab ? ' active' : '');
+    t.textContent = c.name;
+    t.onclick = () => { activeTab = i; render(); };
+    tabs.appendChild(t);
+  });
+  const main = document.getElementById('main'); main.innerHTML = '';
+  const cat = state.categories[activeTab] || state.categories[0];
+  if (!cat) return;
+  cat.modules.forEach(m => main.appendChild(modCard(m)));
+}
+function modCard(m) {
+  const el = document.createElement('div'); el.className = 'mod' + (m.enabled && m.toggleable ? ' on' : '');
+  const head = document.createElement('div'); head.className = 'mhead';
+  const hasSettings = m.settings.length > 0;
+  head.innerHTML = `<div class="txt"><div class="nm">${esc(m.name)}</div><div class="ds">${esc(m.desc)}</div></div>`;
+  if (m.toggleable) {
+    const sw = document.createElement('div'); sw.className = 'sw' + (m.enabled ? ' on' : '');
+    sw.innerHTML = '<i></i>';
+    sw.onclick = e => { e.stopPropagation(); post('/api/toggle', {id:m.id}); };
+    head.appendChild(sw);
+  }
+  if (hasSettings) {
+    const car = document.createElement('div'); car.className = 'caret'; car.textContent = openMods.has(m.id) ? '▾' : '▸';
+    head.appendChild(car);
+  }
+  head.onclick = () => { if (!hasSettings) return; openMods.has(m.id) ? openMods.delete(m.id) : openMods.add(m.id); render(); };
+  el.appendChild(head);
+  if (hasSettings) {
+    const box = document.createElement('div'); box.className = 'settings' + (openMods.has(m.id) ? ' open' : '');
+    m.settings.forEach(s => box.appendChild(setRow(m, s)));
+    el.appendChild(box);
+  }
+  return el;
+}
+function setRow(m, s) {
+  const row = document.createElement('div'); row.className = 'set';
+  const top = document.createElement('div'); top.className = 'top';
+  top.innerHTML = `<div><div class="sn">${esc(s.name)}</div><div class="sd">${esc(s.desc)}</div></div>`;
+  const right = document.createElement('div');
+  if (s.type === 'bool') {
+    const sw = document.createElement('div'); sw.className = 'sw' + (s.value ? ' on' : ''); sw.innerHTML='<i></i>';
+    sw.onclick = () => post('/api/set', {module:m.id, setting:s.id, value:!s.value});
+    right.appendChild(sw);
+  } else if (s.type === 'int') {
+    const v = document.createElement('span'); v.className='val'; v.textContent = s.display; right.appendChild(v);
+  } else if (s.type === 'mode') {
+    const sel = document.createElement('select');
+    s.options.forEach(o => { const op=document.createElement('option'); op.value=o; op.textContent=o; if(o===s.value) op.selected=true; sel.appendChild(op); });
+    sel.onchange = () => post('/api/set', {module:m.id, setting:s.id, value:sel.value});
+    right.appendChild(sel);
+  } else if (s.type === 'color') {
+    const c = document.createElement('input'); c.type='color'; c.value=s.value;
+    c.onchange = () => post('/api/set', {module:m.id, setting:s.id, value:c.value});
+    right.appendChild(c);
+  } else if (s.type === 'keybind') {
+    const k = document.createElement('span'); k.className='kb'; k.textContent=s.value; right.appendChild(k);
+  }
+  top.appendChild(right); row.appendChild(top);
+  if (s.type === 'int') {
+    const r = document.createElement('input'); r.type='range'; r.min=s.min; r.max=s.max; r.value=s.value;
+    r.oninput = () => { top.querySelector('.val').textContent = r.value; };
+    r.onchange = () => post('/api/set', {module:m.id, setting:s.id, value:parseInt(r.value)});
+    row.appendChild(r);
+  }
+  return row;
+}
+function esc(s){ return (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+load(); setInterval(load, 1500);
+</script>
+</body>
+</html>
